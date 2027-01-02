@@ -44,11 +44,11 @@ sudo() { echo "admin $*" >>"$LOG"; return "${FAIL_ADMIN:-0}"; }
 pkexec() { return 1; }
 dpkg() { if [[ $1 == --print-architecture ]]; then if [[ $ARCH == aarch64 ]]; then echo arm64; else echo amd64; fi; fi; }
 dpkg-query() {
-  local arch=amd64
-  if [[ $ARCH == aarch64 ]]; then arch=arm64; fi
+  local dpkg_arch=amd64
+  if [[ $ARCH == aarch64 ]]; then dpkg_arch=arm64; fi
   case "${PRESENT:-0}" in
-    1) printf 'installed %s\n' "$arch" ;;
-    multiarch) printf 'installed %s\ninstalled i386\n' "$arch" ;;
+    1) printf 'installed %s\n' "$dpkg_arch" ;;
+    multiarch) printf 'installed %s\ninstalled i386\n' "$dpkg_arch" ;;
     foreign) printf 'installed i386\n' ;;
     *) return 1 ;;
   esac
