@@ -68,9 +68,21 @@ install_dependencies() {
     packages+=(nftables)
   fi
   command -v "$manager" >/dev/null || die "Expected $manager on $distro. Use LINMIN_USER_ONLY=1 for manual setup."
+  local dpkg_arch=''
+  if [[ $manager == apt-get ]]; then
+    dpkg_arch=$(dpkg --print-architecture 2>/dev/null || true)
+  fi
   for package in "${packages[@]}"; do
     case "$manager" in
-      apt-get) [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null) == installed ]] && continue ;;
+      apt-get)
+        if [[ -n $dpkg_arch ]]; then
+          dpkg-query -W -f='${db:Status-Status} ${Architecture}\n' "$package" 2>/dev/null |
+            grep -Eq "^installed (${dpkg_arch}|all)$" && continue
+        else
+          dpkg-query -W -f='${db:Status-Status}\n' "$package" 2>/dev/null |
+            grep -qx installed && continue
+        fi
+        ;;
       dnf) rpm -q "$package" >/dev/null 2>&1 && continue ;;
       pacman) pacman -Q "$package" >/dev/null 2>&1 && continue ;;
     esac
@@ -96,7 +108,11 @@ service_complete() {
   local policy=polkit-1/actions/io.github.lincastr.linmin-vpn.policy
   local rules=/etc/polkit-1/rules.d
   local legacy=/etc/polkit-1/localauthority
-  [[ -x $installed ]] && cmp -s "$1" "$installed" || return 1
+  local want_sum have_sum
+  [[ -x $installed ]] || return 1
+  read -r want_sum _ < <(sha256sum "$1")
+  read -r have_sum _ < <(sha256sum "$installed")
+  [[ $want_sum == "$have_sum" ]] || return 1
   [[ -s /etc/systemd/system/linmin-vpnd.service &&
      -s /usr/local/share/dbus-1/system-services/io.github.lincastr.LinminVpn1.service &&
      -s /etc/dbus-1/system.d/io.github.lincastr.LinminVpn1.conf &&
@@ -194,7 +210,8 @@ main() {
   say "Downloading Linmin VPN (${VERSION})"
   curl --proto =https --proto-redir =https -fsSL "${BASE}/${ASSET}" -o "${tmp}/${ASSET}" ||
     die "could not download ${BASE}/${ASSET}"
-  curl --proto =https --proto-redir =https -fsSL "${BASE}/${ASSET}.sha256" -o "${tmp}/${ASSET}.sha256"
+  curl --proto =https --proto-redir =https -fsSL "${BASE}/${ASSET}.sha256" -o "${tmp}/${ASSET}.sha256" ||
+    die "could not download ${BASE}/${ASSET}.sha256"
 
   say "Verifying checksum"
   read -r digest filename < "${tmp}/${ASSET}.sha256"

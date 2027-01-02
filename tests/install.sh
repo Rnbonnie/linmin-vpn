@@ -42,12 +42,22 @@ curl() {
 }
 sudo() { echo "admin $*" >>"$LOG"; return "${FAIL_ADMIN:-0}"; }
 pkexec() { return 1; }
-dpkg-query() { if [[ ${PRESENT:-0} == 1 ]]; then echo installed; else return 1; fi; }
+dpkg() { if [[ $1 == --print-architecture ]]; then if [[ $ARCH == aarch64 ]]; then echo arm64; else echo amd64; fi; fi; }
+dpkg-query() {
+  local arch=amd64
+  if [[ $ARCH == aarch64 ]]; then arch=arm64; fi
+  case "${PRESENT:-0}" in
+    1) printf 'installed %s\n' "$arch" ;;
+    multiarch) printf 'installed %s\ninstalled i386\n' "$arch" ;;
+    foreign) printf 'installed i386\n' ;;
+    *) return 1 ;;
+  esac
+}
 rpm() { [[ ${PRESENT:-0} == 1 ]]; }
 pacman() { [[ $1 == -Q && ${PRESENT:-0} == 1 ]]; }
 dnf() { return 1; }
 apt-get() { return 1; }
-export -f uname id getconf curl sudo pkexec dpkg-query rpm pacman dnf apt-get
+export -f uname id getconf curl sudo pkexec dpkg dpkg-query rpm pacman dnf apt-get
 
 run() {
   echo "ID=$1" >"$sandbox/os-release"
@@ -95,6 +105,10 @@ for file in "${files[@]}"; do
   expect 'client install-service'
   echo installed >"$sandbox/$file"
 done
+PRESENT=multiarch run ubuntu x86_64 wayland
+no_admin
+PRESENT=foreign run ubuntu x86_64 wayland
+expect '/usr/bin/apt-get install'
 PRESENT=1 run fedora aarch64 x11
 no_admin
 mv "$sandbox/usr/share/polkit-1" "$sandbox/usr/local/share/"
