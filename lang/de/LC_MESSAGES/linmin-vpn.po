@@ -15,9 +15,6 @@ msgstr "Erlauben"
 msgid "Appearance"
 msgstr "Darstellung"
 
-msgid "Asks for the admin password."
-msgstr "Fragt nach dem Administratorpasswort."
-
 msgid "Back"
 msgstr "Zurück"
 
@@ -38,9 +35,6 @@ msgstr "Sitzungsprotokoll"
 
 msgid "No wallust palette found"
 msgstr "Keine wallust-Palette gefunden"
-
-msgid "Only changes the VPN interface."
-msgstr "Ändert nur die VPN-Schnittstelle."
 
 msgid "Open"
 msgstr "Öffnen"
@@ -257,6 +251,18 @@ msgstr "LAN-Suchen an das VPN senden"
 
 msgid "For games that do not find each other."
 msgstr "Für Spiele, die sich gegenseitig nicht finden."
+
+msgid "Installed"
+msgstr "Installiert"
+
+msgid "Not installed"
+msgstr "Nicht installiert"
+
+msgid "Update available"
+msgstr "Update verfügbar"
+
+msgid "linmin-vpnd stays installed system-wide. Before deleting the app, uninstall the service in Settings."
+msgstr "linmin-vpnd bleibt systemweit installiert. Deinstalliere den Dienst in den Einstellungen, bevor du die App löschst."
 
 msgid "Network service"
 msgstr "Netzwerkdienst"

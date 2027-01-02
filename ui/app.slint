@@ -1012,6 +1012,8 @@ export component AppWindow inherits Window {
     in property <string> blocked-people;
     in property <bool> can-undo-reset;
     in-out property <bool> show-reset-dialog: false;
+    in-out property <bool> show-service-dialog: false;
+    in-out property <bool> connect-after-install: false;
     in-out property <bool> show-undo-dialog: false;
 
     // Update
@@ -1059,6 +1061,7 @@ export component AppWindow inherits Window {
     // (network id, node id)
     callback approve-join(string, string);
     callback install-service;
+    callback install-and-connect;
     callback remove-service;
     callback set-theme(int);
     callback set-language(int);
@@ -1101,6 +1104,7 @@ export component AppWindow inherits Window {
         root.show-props-dialog = false;
         root.show-update-dialog = false;
         root.show-reset-dialog = false;
+        root.show-service-dialog = false;
         root.show-undo-dialog = false;
         root.show-kick-dialog = false;
         root.show-public-dialog = false;
@@ -2648,15 +2652,23 @@ export component AppWindow inherits Window {
                 Row {
                     title: @tr("Network service");
                     hint: root.service-state == 3 ? @tr("Installed by the system.")
-                        : root.service-state == 2 ? @tr("Only changes the VPN interface.")
-                        : @tr("Asks for the admin password.");
-                    if root.service-state != 3: Button {
-                        text: root.service-state == 2 ? @tr("Uninstall")
-                            : root.service-state == 1 ? @tr("Update") : @tr("Allow");
+                        : root.service-state == 2 ? @tr("Installed")
+                        : root.service-state == 1 ? @tr("Update available") : @tr("Not installed");
+                    if root.service-state < 2: Button {
+                        text: root.service-state == 1 ? @tr("Update") : @tr("Allow");
                         enabled: !root.busy;
                         clicked => {
-                            if root.service-state == 2 { root.remove-service(); } else { root.install-service(); }
+                            if root.service-state == 1 { root.install-service(); }
+                            else {
+                                root.connect-after-install = false;
+                                root.show-service-dialog = true;
+                            }
                         }
+                    }
+                    if root.service-state == 1 || root.service-state == 2: Button {
+                        text: @tr("Uninstall");
+                        enabled: !root.busy;
+                        clicked => { root.remove-service(); }
                     }
                 }
                 Divider { }
@@ -3318,6 +3330,25 @@ export component AppWindow inherits Window {
         }
         Text {
             text: @tr("The network will be permanently deleted for all members.");
+            color: Theme.dim;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+
+    if root.show-service-dialog: Dialog {
+        title: @tr("Network service");
+        accept-text: @tr("Allow");
+        accept-enabled: !root.busy;
+        focus-self: true;
+        cancelled => { root.close-dialogs(); }
+        accepted => {
+            if root.connect-after-install { root.install-and-connect(); }
+            else { root.install-service(); }
+            root.close-dialogs();
+        }
+        Text {
+            text: @tr("linmin-vpnd stays installed system-wide. Before deleting the app, uninstall the service in Settings.");
             color: Theme.dim;
             font-size: 12px;
             wrap: word-wrap;

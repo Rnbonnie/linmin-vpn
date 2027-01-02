@@ -63,7 +63,7 @@ curl -fsSL https://raw.githubusercontent.com/LinCastr/linmin-vpn/main/install.sh
 
 Устанавливается в `~/.local` без прав root после проверки SHA-256 загруженного архива. Скрипт сообщает о недостающих зависимостях и никогда не устанавливает пакеты за вас. При желании изучите его заранее: [`install.sh`](install.sh).
 
-В [релизах](https://github.com/LinCastr/linmin-vpn/releases/latest) также есть `.deb` для Debian, Ubuntu и Mint и `.rpm`, собранный на Fedora 43. На Arch используйте установщик выше или [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD).
+В [релизах](https://github.com/LinCastr/linmin-vpn/releases/latest) также есть `.deb` для Debian, Ubuntu и Mint и `.rpm`, собранный на Fedora 43. Для Arch скачайте и проверьте `.pkg.tar.zst` для вашей архитектуры и установите его командой `sudo pacman -U ./linmin-vpn-*-"$(uname -m)".pkg.tar.zst`. Для сборки из исходников используйте [PKGBUILD](packaging/arch/PKGBUILD).
 
 **При обновлении с 0.x:** ваш адрес и сети сохранятся. После обновления выключите и снова включите VPN, чтобы фоновая служба старой версии была заменена.
 
@@ -79,6 +79,10 @@ chmod +x "linmin-vpn-$(uname -m).AppImage"
 ```
 
 Без FUSE добавьте параметр `--appimage-extract-and-run`. На NixOS используйте `appimage-run`.
+При первом подключении приложение предложит установить системную службу linmin-vpnd.
+Она останется в системе после удаления AppImage. Сначала отключите VPN и удалите службу
+в настройках или выполните `"./linmin-vpn-$(uname -m).AppImage" remove-service`.
+
 Для [экспериментального Flatpak](packaging/flatpak/README.md) установите сетевую службу в основной системе. Для работы с `/dev/net/tun` приложение получает доступ ко всем устройствам.
 
 ### Установка на сервер без графического интерфейса

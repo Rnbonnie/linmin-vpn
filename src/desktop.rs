@@ -714,6 +714,19 @@ fn service_error(ui: &AppWindow, e: &anyhow::Error) {
 /// Turns the VPN on, after installing the network service if it is missing. The
 /// supervisor may still be starting, and the user may have to type a password.
 fn start_vpn(ui: &AppWindow) {
+    if ui.get_busy() {
+        return;
+    }
+    if ui.get_service_state() == 0 && !setup::in_flatpak() {
+        ui.set_connect_after_install(true);
+        ui.set_show_service_dialog(true);
+        let _ = ui.window().show();
+        return;
+    }
+    start_authorized(ui);
+}
+
+fn start_authorized(ui: &AppWindow) {
     enum Failure {
         Service(anyhow::Error),
         Vpn(Fault),
@@ -1603,6 +1616,10 @@ pub fn run(args: &[String]) {
                 ));
             }
         });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_install_and_connect(move || start_authorized(&weak.unwrap()));
     }
     for install in [true, false] {
         let weak = ui.as_weak();

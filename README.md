@@ -68,8 +68,9 @@ reports missing dependencies and never installs packages for you. Read it first 
 you like: [`install.sh`](install.sh).
 
 The [releases](https://github.com/LinCastr/linmin-vpn/releases/latest) also have a
-`.deb` for Debian, Ubuntu and Mint, and an `.rpm` built on Fedora 43. On Arch, use the
-installer above or [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD).
+`.deb` for Debian, Ubuntu and Mint, and an `.rpm` built on Fedora 43. On Arch, verify the
+release's `.pkg.tar.zst` for your architecture and run `sudo pacman -U ./linmin-vpn-*-"$(uname -m)".pkg.tar.zst`.
+For a source build, use [PKGBUILD](packaging/arch/PKGBUILD).
 
 **Coming from 0.x:** your address and networks are kept. After updating, turn the VPN
 off and on again, so that the background service of the old version is replaced.
@@ -182,6 +183,10 @@ chmod +x "linmin-vpn-$(uname -m).AppImage"
 ```
 
 Without FUSE, add `--appimage-extract-and-run`. On NixOS, use `appimage-run`.
+The first connection asks to install linmin-vpnd, a persistent system service.
+Before deleting the AppImage, disconnect and choose Settings → Network service → Uninstall
+or run `"./linmin-vpn-$(uname -m).AppImage" remove-service`.
+
 The [experimental Flatpak](packaging/flatpak/README.md) requires the network
 service on the host and grants access to all devices for `/dev/net/tun`.
 

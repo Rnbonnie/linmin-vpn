@@ -224,6 +224,29 @@ const AS_ADMINISTRATOR: &str = "on run argv
 do shell script quoted form of (item 1 of argv) & space & quoted form of (item 2 of argv) with administrator privileges
 end run";
 
+// Root cannot traverse the user's FUSE mount. Reopen the original image as
+// root, which then runs its own bundled daemon without another pkexec.
+fn appimage_for(program: &Path) -> Option<PathBuf> {
+    let mount = fs::canonicalize(std::env::var_os("APPDIR")?).ok()?;
+    let image = PathBuf::from(std::env::var_os("APPIMAGE")?);
+    (cfg!(target_os = "linux") && image.is_absolute()
+        && program == mount.join("usr/lib/linmin-vpn/linmin-vpnd")).then_some(image)
+}
+
+fn elevate_image(pkexec: &Path, image: &Path, install: bool) -> Result<()> {
+    let action = if install { "install-service" } else { "remove-service" };
+    let fallback = || format!("sudo '{}' {action}", image.to_string_lossy().replace('\'', "'\\''"));
+    let out = Command::new(pkexec).arg(image).arg(action).stdin(Stdio::null()).output()
+        .map_err(|e| anyhow::anyhow!("pkexec: {e}. {}", fallback()))?;
+    if out.status.code() == Some(126) {
+        bail!(CANCELLED);
+    }
+    if !out.status.success() {
+        bail!("{} (pkexec {}: {})", fallback(), out.status, String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(())
+}
+
 /// Installs or removes the service, with one administrator prompt. The program
 /// does that itself; on Linux no shell runs as root.
 pub fn set_service(install: bool) -> Result<()> {
@@ -243,6 +266,9 @@ pub fn set_service(install: bool) -> Result<()> {
     let program = fs::canonicalize(program)?;
     let action = if install { "install" } else { "uninstall" };
     let is_root = unsafe { libc::geteuid() } == 0;
+    if !is_root && let Some(image) = appimage_for(&program) {
+        return elevate_image(Path::new("pkexec"), &image, install);
+    }
     if cfg!(target_os = "macos") && !is_root {
         let out = Command::new("osascript")
             .args(["-e", AS_ADMINISTRATOR])
@@ -501,6 +527,28 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("linmin-settings-{name}-{}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         dir.join("config.json")
+    }
+
+    #[test]
+    fn image_elevation_preserves_arguments_and_cancellation() {
+        use std::os::unix::fs::PermissionsExt;
+        let mock = fixture("pkexec");
+        let image = Path::new("/a b/it's.AppImage");
+        fs::write(&mock, r#"#!/bin/sh
+[ "$#" = 2 ] && [ "$1" = "/a b/it's.AppImage" ] || exit 1
+case "$2" in
+    install-service) exit 0 ;;
+    remove-service) exit 126 ;;
+esac
+exit 1
+"#).unwrap();
+        fs::set_permissions(&mock, fs::Permissions::from_mode(0o700)).unwrap();
+        elevate_image(&mock, image, true).unwrap();
+        assert_eq!(elevate_image(&mock, image, false).unwrap_err().to_string(), CANCELLED);
+        fs::write(&mock, "#!/bin/sh\nexit 127\n").unwrap();
+        let err = elevate_image(&mock, image, false).unwrap_err().to_string();
+        assert!(err.contains(r"sudo '/a b/it'\''s.AppImage' remove-service"), "{err}");
+        fs::remove_dir_all(mock.parent().unwrap()).unwrap();
     }
 
     #[test]

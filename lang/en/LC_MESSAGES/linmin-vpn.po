@@ -33,9 +33,6 @@ msgstr "Appearance"
 msgid "Approve joining"
 msgstr "Approve joining"
 
-msgid "Asks for the admin password."
-msgstr "Asks for the admin password."
-
 msgid "At least 6 characters"
 msgstr "At least 6 characters"
 
@@ -267,6 +264,18 @@ msgstr "Network properties"
 msgid "Network properties…"
 msgstr "Network properties…"
 
+msgid "Installed"
+msgstr "Installed"
+
+msgid "Not installed"
+msgstr "Not installed"
+
+msgid "Update available"
+msgstr "Update available"
+
+msgid "linmin-vpnd stays installed system-wide. Before deleting the app, uninstall the service in Settings."
+msgstr "linmin-vpnd stays installed system-wide. Before deleting the app, uninstall the service in Settings."
+
 msgid "Network service"
 msgstr "Network service"
 
@@ -302,9 +311,6 @@ msgstr "Online"
 
 msgid "Online · queued"
 msgstr "Online · queued"
-
-msgid "Only changes the VPN interface."
-msgstr "Only changes the VPN interface."
 
 msgid "Only for the VPN, while it is on."
 msgstr "Only for the VPN, while it is on."

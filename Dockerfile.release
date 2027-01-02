@@ -61,8 +61,13 @@ COPY packaging/flatpak/*.yml packaging/flatpak/
 COPY --from=desktop /build/dist/linmin-vpn-*.tar.gz dist/
 RUN --mount=type=tmpfs,target=/tmp python3 packaging/portable.py
 
+FROM desktop AS arch
+RUN apt-get update && apt-get install -y --no-install-recommends libarchive-tools zstd
+RUN bash packaging/arch/build.sh
+
 # CI can stop here without building the headless client and Debian packages.
 FROM scratch AS portable
+COPY --from=arch /build/dist/*.pkg.tar.zst /
 COPY --from=packager /build/dist/*.AppImage /build/dist/*.flatpak /
 
 FROM desktop AS builder
