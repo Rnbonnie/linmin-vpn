@@ -218,6 +218,13 @@ fn cli_check(fix: bool) -> Result {
             println!("      {}", line.advice);
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Some(warning) = crate::tun_check::warning(&found) {
+        println!("warn  {warning}");
+        if found.verdict() < Verdict::Warning {
+            return Ok(());
+        }
+    }
     let summary = health::summary(&found);
     if found.verdict() == Verdict::Bad {
         return Err(summary);

@@ -12,6 +12,8 @@ mod portcheck;
 mod report;
 mod routes;
 mod setup;
+#[cfg(target_os = "linux")]
+mod tun_check;
 
 #[cfg(feature = "desktop")]
 mod chat;
