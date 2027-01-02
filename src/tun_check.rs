@@ -1,14 +1,26 @@
 //! Ask the kernel which route wins, including policy rules. No packets are sent.
+use std::collections::HashSet;
+use std::io::ErrorKind;
 use std::net::Ipv4Addr;
-use std::process::Command;
+use std::process::{Command, Output};
 
 use linmin_ipc::Health;
 
+fn ip_route_get(ip: Ipv4Addr) -> Option<Output> {
+    let addr = ip.to_string();
+    let args = ["-j", "-4", "route", "get", &addr, "ipproto", "udp"];
+    for bin in ["ip", "/usr/sbin/ip", "/sbin/ip"] {
+        match Command::new(bin).args(args).output() {
+            Ok(out) => return Some(out),
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
 fn route(ip: Ipv4Addr) -> Option<String> {
-    let out = Command::new("ip")
-        .args(["-j", "-4", "route", "get", &ip.to_string(), "ipproto", "udp"])
-        .output()
-        .ok()?;
+    let out = ip_route_get(ip)?;
     if !out.status.success() {
         return None;
     }
@@ -20,7 +32,13 @@ fn route(ip: Ipv4Addr) -> Option<String> {
 fn selected_tun(output: &[u8], is_tun: impl FnOnce(&str) -> bool) -> Option<String> {
     let routes: serde_json::Value = serde_json::from_slice(output).ok()?;
     let dev = routes[0]["dev"].as_str()?;
-    if dev == "radminvpn0" || dev.contains('/') || dev.chars().any(char::is_control) {
+    if dev.is_empty()
+        || dev == "."
+        || dev == ".."
+        || dev == "radminvpn0"
+        || dev.contains('/')
+        || dev.chars().any(char::is_control)
+    {
         return None;
     }
     is_tun(dev).then(|| dev.to_owned())
@@ -30,9 +48,27 @@ fn competing_tun(
     peers: impl Iterator<Item = Ipv4Addr>,
     mut lookup: impl FnMut(Ipv4Addr) -> Option<String>,
 ) -> Option<(String, bool)> {
+    const MAX_PEER_PROBES: usize = 16;
+    let mut seen = HashSet::with_capacity(MAX_PEER_PROBES + 2);
+    let mut probes = Vec::with_capacity(MAX_PEER_PROBES + 2);
+    for ip in peers {
+        if seen.insert(ip) {
+            probes.push(ip);
+            if probes.len() == MAX_PEER_PROBES {
+                break;
+            }
+        }
+    }
     // Sample both halves of the LAN even when no peers are online.
-    let mut lan = peers.chain([[26, 0, 0, 1].into(), [26, 255, 255, 254].into()]);
-    lan.find_map(&mut lookup).map(|dev| (dev, true))
+    for ip in [[26, 0, 0, 1].into(), [26, 255, 255, 254].into()] {
+        if seen.insert(ip) {
+            probes.push(ip);
+        }
+    }
+    probes
+        .into_iter()
+        .find_map(&mut lookup)
+        .map(|dev| (dev, true))
         .or_else(|| lookup([1, 1, 1, 1].into()).map(|dev| (dev, false)))
 }
 
@@ -74,7 +110,16 @@ mod tests {
 
     #[test]
     fn only_a_foreign_tun_is_evidence() {
-        for output in ["", "[]", "{}", r#"[{"dev":"eth0"}]"#, r#"[{"dev":"radminvpn0"}]"#] {
+        for output in [
+            "",
+            "[]",
+            "{}",
+            r#"[{"dev":""}]"#,
+            r#"[{"dev":"."}]"#,
+            r#"[{"dev":".."}]"#,
+            r#"[{"dev":"eth0"}]"#,
+            r#"[{"dev":"radminvpn0"}]"#,
+        ] {
             assert_eq!(selected_tun(output.as_bytes(), |dev| dev != "eth0"), None);
         }
         assert_eq!(selected_tun(br#"[{"dev":"Meta"}]"#, |_| true), Some("Meta".into()));
@@ -98,5 +143,27 @@ mod tests {
             assert_eq!(result, Some(("tun0".into(), lan)));
         }
         assert_eq!(competing_tun(std::iter::empty(), |_| None), None);
+    }
+
+    #[test]
+    fn deduplicates_and_caps_peer_probes() {
+        let peers = (1u8..=20).flat_map(|i| {
+            let ip = Ipv4Addr::new(26, 0, 1, i);
+            [ip, ip]
+        });
+        let mut probed = Vec::new();
+        assert_eq!(
+            competing_tun(peers, |ip| {
+                probed.push(ip);
+                None
+            }),
+            None
+        );
+        let unique: HashSet<_> = probed.iter().copied().collect();
+        assert_eq!(probed.len(), 19);
+        assert_eq!(unique.len(), 19);
+        assert!(probed.contains(&Ipv4Addr::new(26, 0, 0, 1)));
+        assert!(probed.contains(&Ipv4Addr::new(26, 255, 255, 254)));
+        assert!(probed.contains(&Ipv4Addr::new(1, 1, 1, 1)));
     }
 }
