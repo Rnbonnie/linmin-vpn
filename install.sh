@@ -117,6 +117,37 @@ service_complete() {
   return 0
 }
 
+# Desktop entries decode string escapes before parsing the quoted Exec
+# argument. Keep the path out of sed replacement syntax and escape both layers.
+write_launcher() {
+  local template=$1 executable=$2 line char i
+  local escaped='' launcher=''
+  # GIO checks the executable path before expanding %% to a literal %.
+  # Pass such paths as an argument so that check sees a fixed executable.
+  if [[ $executable == *%* ]]; then
+    launcher='/usr/bin/env '
+  fi
+  for ((i=0; i<${#executable}; i++)); do
+    char=${executable:i:1}
+    case "$char" in
+      \\) escaped+="$char$char$char$char" ;;
+      '"'|'$'|'`') escaped+="\\\\$char" ;;
+      '%') escaped+='%%' ;;
+      $'\n') escaped+='\n' ;;
+      $'\r') escaped+='\r' ;;
+      $'\t') escaped+='\t' ;;
+      *) escaped+=$char ;;
+    esac
+  done
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == Exec=* ]]; then
+      printf 'Exec=%s"%s"\n' "$launcher" "$escaped"
+    else
+      printf '%s\n' "$line"
+    fi
+  done <"$template"
+}
+
 # Parse the whole installer before changing anything when piped into bash.
 main() {
   case "$(uname -s)" in
@@ -192,8 +223,8 @@ main() {
   install -m 0755 "${new}/lib/linmin-vpn/linmin-supervisor" "${new}/lib/linmin-vpn/linmin-vpnd" "$lib_dir/"
   install -m 0755 "${new}/bin/linmin-vpn" "${bin_dir}/linmin-vpn"
   install -m 0644 "${new}/share/icons/hicolor/256x256/apps/linmin-vpn.png" "$icon_dir/"
-  install -m 0644 "${new}/share/applications/linmin-vpn.desktop" "$app_dir/"
-  sed -i "s|^Exec=.*|Exec=${bin_dir}/linmin-vpn|" "${app_dir}/linmin-vpn.desktop"
+  write_launcher "$new/share/applications/linmin-vpn.desktop" "$bin_dir/linmin-vpn" >"$tmp/linmin-vpn.desktop"
+  install -m 0644 "$tmp/linmin-vpn.desktop" "$app_dir/"
   if command -v update-desktop-database >/dev/null; then
     update-desktop-database "$app_dir" 2>/dev/null || true
   fi

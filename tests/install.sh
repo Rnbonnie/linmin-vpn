@@ -106,6 +106,18 @@ PRESENT=1 run ubuntu x86_64 x11
 no_admin
 LINMIN_USER_ONLY=1 run fedora aarch64 wayland
 no_admin
+launcher=$XDG_DATA_HOME/applications/linmin-vpn.desktop
+PREFIX="$HOME/Test & Tools" LINMIN_USER_ONLY=1 run ubuntu x86_64 x11
+grep -Fxq "Exec=\"$HOME/Test & Tools/bin/linmin-vpn\"" "$launcher"
+# The dollar sign and backticks are literal filename characters.
+# shellcheck disable=SC2016
+special="$HOME/"'Test & Tools | 100% "VPN" $cash `tick` \folder'
+PREFIX="$special" LINMIN_USER_ONLY=1 run ubuntu x86_64 x11
+no_admin
+test -x "$special/bin/linmin-vpn"
+# shellcheck disable=SC2016
+grep -Fxq 'Exec=/usr/bin/env "'"$HOME"'/Test & Tools | 100%% \\"VPN\\" \\$cash \\`tick\\` \\\\folder/bin/linmin-vpn"' "$launcher"
+grep -Fxq 'Icon=linmin-vpn' "$launcher"
 run unknown x86_64 x11
 no_admin
 if BAD_SUM=1 run ubuntu x86_64 x11; then exit 1; fi
