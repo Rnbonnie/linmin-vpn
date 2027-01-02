@@ -23,6 +23,8 @@ sed -e "s|/etc/os-release|$sandbox/os-release|g" \
     -e "s|/run/systemd/system|$sandbox|g" -e 's|/dev/net/tun|/dev/null|g' \
     -e "s|/usr/lib/linmin-vpn/linmin-vpnd|$sandbox/packaged|g" \
     -e "s|/usr/local/libexec/linmin-vpn/linmin-vpnd|$sandbox/installed|g" \
+    -e "s|/etc/|$sandbox/etc/|g" -e "s|/usr/local/share/|$sandbox/usr/local/share/|g" \
+    -e "s|/usr/share/|$sandbox/usr/share/|g" \
     install.sh >"$sandbox/installer"
 
 uname() { if [[ $1 == -m ]]; then echo "$ARCH"; else echo Linux; fi; }
@@ -71,6 +73,31 @@ for distro in arch manjaro endeavouros; do
   expect 'libxkbcommon-x11'
 done
 cp "$tree/lib/linmin-vpn/linmin-vpnd" "$sandbox/installed"
+chmod +x "$sandbox/installed"
+PRESENT=1 run fedora aarch64 x11
+expect 'client install-service'
+files=(
+  etc/systemd/system/linmin-vpnd.service
+  usr/local/share/dbus-1/system-services/io.github.lincastr.LinminVpn1.service
+  etc/dbus-1/system.d/io.github.lincastr.LinminVpn1.conf
+  etc/NetworkManager/conf.d/90-linmin-vpn.conf
+  etc/polkit-1/rules.d/50-linmin-vpn.rules
+  etc/polkit-1/localauthority/50-local.d/linmin-vpn.pkla
+  usr/share/polkit-1/actions/io.github.lincastr.linmin-vpn.policy
+)
+for file in "${files[@]}"; do
+  mkdir -p "$sandbox/${file%/*}"
+  echo installed >"$sandbox/$file"
+done
+for file in "${files[@]}"; do
+  rm "$sandbox/$file"
+  PRESENT=1 run ubuntu x86_64 wayland
+  expect 'client install-service'
+  echo installed >"$sandbox/$file"
+done
+PRESENT=1 run fedora aarch64 x11
+no_admin
+mv "$sandbox/usr/share/polkit-1" "$sandbox/usr/local/share/"
 PRESENT=1 run fedora aarch64 x11
 no_admin
 echo older >"$sandbox/installed"

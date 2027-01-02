@@ -89,6 +89,34 @@ install_dependencies() {
   fi
 }
 
+# linmin-vpnd writes its binary before the integration files. A matching
+# binary alone can therefore be left behind by an interrupted installation.
+service_complete() {
+  local installed=/usr/local/libexec/linmin-vpn/linmin-vpnd
+  local policy=polkit-1/actions/io.github.lincastr.linmin-vpn.policy
+  local rules=/etc/polkit-1/rules.d
+  local legacy=/etc/polkit-1/localauthority
+  [[ -x $installed ]] && cmp -s "$1" "$installed" || return 1
+  [[ -s /etc/systemd/system/linmin-vpnd.service &&
+     -s /usr/local/share/dbus-1/system-services/io.github.lincastr.LinminVpn1.service &&
+     -s /etc/dbus-1/system.d/io.github.lincastr.LinminVpn1.conf &&
+     -s /etc/NetworkManager/conf.d/90-linmin-vpn.conf &&
+     ( -s /usr/share/$policy || -s /usr/local/share/$policy ) ]] || return 1
+  # Some distributions restrict access to Polkit rules. Do not repeatedly
+  # prompt for authorization just because the user cannot inspect them.
+  if [[ -x $rules ]]; then
+    [[ -s $rules/50-linmin-vpn.rules ]] || return 1
+  elif [[ ! -d /etc/polkit-1 || ( -x /etc/polkit-1 && ! -d $rules ) ]]; then
+    return 1
+  fi
+  if [[ -x $legacy/50-local.d ]]; then
+    [[ -s $legacy/50-local.d/linmin-vpn.pkla ]] || return 1
+  elif [[ -x $legacy && ! -d $legacy/50-local.d ]]; then
+    return 1
+  fi
+  return 0
+}
+
 # Parse the whole installer before changing anything when piped into bash.
 main() {
   case "$(uname -s)" in
@@ -182,7 +210,7 @@ main() {
     warn "VPN connections require systemd and /dev/net/tun. Service setup deferred."
   elif [[ -e /usr/lib/linmin-vpn/linmin-vpnd ]]; then
     say "Keeping the network service managed by your distribution."
-  elif ! cmp -s "$lib_dir/linmin-vpnd" /usr/local/libexec/linmin-vpn/linmin-vpnd; then
+  elif ! service_complete "$lib_dir/linmin-vpnd"; then
     say "Installing the network service with Polkit"
     "$bin_dir/linmin-vpn" install-service </dev/null ||
       die "Client installed. Run '$bin_dir/linmin-vpn install-service' with a graphical Polkit agent."
