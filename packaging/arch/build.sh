@@ -35,9 +35,10 @@ out="$PWD/dist/$pkgname-$pkgver-$pkgrel-$machine.pkg.tar.zst"
 (
     cd "$root"
     find usr .INSTALL .PKGINFO -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
-    { printf '%s\n' .PKGINFO .INSTALL; find usr -print | sort; } > .list
-    bsdtar --format=mtree --options='!all,type,uid,gid,mode,time,size,sha256' \
+    find usr -print | sort > .files
+    { printf '%s\n' .PKGINFO .INSTALL; cat .files; } > .list
+    bsdtar --format=mtree --uid 0 --gid 0 --options='!all,type,uid,gid,mode,time,size,sha256' \
         -cnf - -T .list | gzip -n > .MTREE
     tar --format=gnu --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
-        --no-recursion -cf - -T .list .MTREE | zstd -q -T1 > "$out"
+        --no-recursion -cf - .PKGINFO .MTREE .INSTALL -T .files | zstd -q -T1 > "$out"
 )

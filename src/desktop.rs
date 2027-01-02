@@ -717,11 +717,14 @@ fn start_vpn(ui: &AppWindow) {
     if ui.get_busy() {
         return;
     }
-    if ui.get_service_state() == 0 && !setup::in_flatpak() {
-        ui.set_connect_after_install(true);
-        ui.set_show_service_dialog(true);
-        let _ = ui.window().show();
-        return;
+    if !setup::in_flatpak() {
+        refresh_setup(ui);
+        if ui.get_service_state() == 0 {
+            ui.set_connect_after_install(true);
+            ui.set_show_service_dialog(true);
+            let _ = ui.window().show();
+            return;
+        }
     }
     start_authorized(ui);
 }

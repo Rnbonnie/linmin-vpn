@@ -233,16 +233,28 @@ fn appimage_for(program: &Path) -> Option<PathBuf> {
         && program == mount.join("usr/lib/linmin-vpn/linmin-vpnd")).then_some(image)
 }
 
-fn elevate_image(pkexec: &Path, image: &Path, install: bool) -> Result<()> {
+fn elevate_image(pkexec: &Path, image: &Path, install: bool, extract_and_run: bool) -> Result<()> {
     let action = if install { "install-service" } else { "remove-service" };
-    let fallback = || format!("sudo '{}' {action}", image.to_string_lossy().replace('\'', "'\\''"));
-    let out = Command::new(pkexec).arg(image).arg(action).stdin(Stdio::null()).output()
+    let quoted = image.to_string_lossy().replace('\'', "'\\''");
+    let flag = if extract_and_run { " --appimage-extract-and-run" } else { "" };
+    let fallback = || format!("sudo '{quoted}'{flag} {action}");
+    let mut cmd = Command::new(pkexec);
+    cmd.arg(image);
+    if extract_and_run {
+        cmd.arg("--appimage-extract-and-run");
+    }
+    let out = cmd.arg(action).stdin(Stdio::null()).output()
         .map_err(|e| anyhow::anyhow!("pkexec: {e}. {}", fallback()))?;
     if out.status.code() == Some(126) {
         bail!(CANCELLED);
     }
     if !out.status.success() {
-        bail!("{} (pkexec {}: {})", fallback(), out.status, String::from_utf8_lossy(&out.stderr).trim());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let err = stderr.trim();
+        if err.is_empty() {
+            bail!("{} (pkexec {})", fallback(), out.status);
+        }
+        bail!("{} (pkexec {}: {err})", fallback(), out.status);
     }
     Ok(())
 }
@@ -267,7 +279,8 @@ pub fn set_service(install: bool) -> Result<()> {
     let action = if install { "install" } else { "uninstall" };
     let is_root = unsafe { libc::geteuid() } == 0;
     if !is_root && let Some(image) = appimage_for(&program) {
-        return elevate_image(Path::new("pkexec"), &image, install);
+        let extract_and_run = std::env::var_os("APPIMAGE_EXTRACT_AND_RUN").is_some();
+        return elevate_image(Path::new("pkexec"), &image, install, extract_and_run);
     }
     if cfg!(target_os = "macos") && !is_root {
         let out = Command::new("osascript")
@@ -535,19 +548,28 @@ mod tests {
         let mock = fixture("pkexec");
         let image = Path::new("/a b/it's.AppImage");
         fs::write(&mock, r#"#!/bin/sh
-[ "$#" = 2 ] && [ "$1" = "/a b/it's.AppImage" ] || exit 1
-case "$2" in
-    install-service) exit 0 ;;
-    remove-service) exit 126 ;;
-esac
+if [ "$#" = 2 ]; then
+    [ "$1" = "/a b/it's.AppImage" ] || exit 1
+    case "$2" in
+        install-service) exit 0 ;;
+        remove-service) exit 126 ;;
+    esac
+elif [ "$#" = 3 ]; then
+    [ "$1" = "/a b/it's.AppImage" ] && [ "$2" = "--appimage-extract-and-run" ] && [ "$3" = "install-service" ] || exit 1
+    exit 0
+fi
 exit 1
 "#).unwrap();
         fs::set_permissions(&mock, fs::Permissions::from_mode(0o700)).unwrap();
-        elevate_image(&mock, image, true).unwrap();
-        assert_eq!(elevate_image(&mock, image, false).unwrap_err().to_string(), CANCELLED);
+        elevate_image(&mock, image, true, false).unwrap();
+        elevate_image(&mock, image, true, true).unwrap();
+        assert_eq!(elevate_image(&mock, image, false, false).unwrap_err().to_string(), CANCELLED);
         fs::write(&mock, "#!/bin/sh\nexit 127\n").unwrap();
-        let err = elevate_image(&mock, image, false).unwrap_err().to_string();
+        let err = elevate_image(&mock, image, false, false).unwrap_err().to_string();
         assert!(err.contains(r"sudo '/a b/it'\''s.AppImage' remove-service"), "{err}");
+        assert!(!err.contains(": )"), "{err}");
+        let err_extract = elevate_image(&mock, image, true, true).unwrap_err().to_string();
+        assert!(err_extract.contains(r"sudo '/a b/it'\''s.AppImage' --appimage-extract-and-run install-service"), "{err_extract}");
         fs::remove_dir_all(mock.parent().unwrap()).unwrap();
     }
 

@@ -886,6 +886,8 @@ export component AppWindow inherits Window {
     animate fade-delete-dialog { duration: root.show-delete-dialog ? 180ms : 110ms; easing: ease-out; }
     property <float> fade-reset-dialog: root.show-reset-dialog ? 1 : 0;
     animate fade-reset-dialog { duration: root.show-reset-dialog ? 180ms : 110ms; easing: ease-out; }
+    property <float> fade-service-dialog: root.show-service-dialog ? 1 : 0;
+    animate fade-service-dialog { duration: root.show-service-dialog ? 180ms : 110ms; easing: ease-out; }
     property <float> fade-undo-dialog: root.show-undo-dialog ? 1 : 0;
     animate fade-undo-dialog { duration: root.show-undo-dialog ? 180ms : 110ms; easing: ease-out; }
     property <float> fade-rename-dialog: root.show-rename-dialog ? 1 : 0;
@@ -2654,21 +2656,24 @@ export component AppWindow inherits Window {
                     hint: root.service-state == 3 ? @tr("Installed by the system.")
                         : root.service-state == 2 ? @tr("Installed")
                         : root.service-state == 1 ? @tr("Update available") : @tr("Not installed");
-                    if root.service-state < 2: Button {
-                        text: root.service-state == 1 ? @tr("Update") : @tr("Allow");
-                        enabled: !root.busy;
-                        clicked => {
-                            if root.service-state == 1 { root.install-service(); }
-                            else {
-                                root.connect-after-install = false;
-                                root.show-service-dialog = true;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if root.service-state < 2: Button {
+                            text: root.service-state == 1 ? @tr("Update") : @tr("Allow");
+                            enabled: !root.busy;
+                            clicked => {
+                                if root.service-state == 1 { root.install-service(); }
+                                else {
+                                    root.connect-after-install = false;
+                                    root.show-service-dialog = true;
+                                }
                             }
                         }
-                    }
-                    if root.service-state == 1 || root.service-state == 2: Button {
-                        text: @tr("Uninstall");
-                        enabled: !root.busy;
-                        clicked => { root.remove-service(); }
+                        if root.service-state == 1 || root.service-state == 2: Button {
+                            text: @tr("Uninstall");
+                            enabled: !root.busy;
+                            clicked => { root.remove-service(); }
+                        }
                     }
                 }
                 Divider { }
@@ -3336,7 +3341,8 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.show-service-dialog: Dialog {
+    if root.show-service-dialog || root.fade-service-dialog > 0: Dialog {
+        opacity: root.fade-service-dialog;
         title: @tr("Network service");
         accept-text: @tr("Allow");
         accept-enabled: !root.busy;
